@@ -1,85 +1,85 @@
 # Gemma Agent
 
-Автономный coding-агент на **Gemma 4 31B** для соревнования Kaggle
+An autonomous coding agent built on **Gemma 4 31B** for the Kaggle
 [Google — The Gemma 4 Developer Agent Competition](https://www.kaggle.com/competitions/gemma-4-developer-agent).
-Агент получает issue из реального Python-репозитория (FastAPI, Requests, Rich и др.),
-сам находит нужный код, вносит исправление, проверяет его тестом и отправляет patch.
-Оценка — доля задач, на которых проходят скрытые тесты.
+The agent receives an issue from a real-world Python repository (FastAPI, Requests, Rich, etc.),
+locates the relevant code, implements a fix, verifies it with a targeted test and submits a patch.
+The score is the fraction of tasks where the hidden tests pass.
 
-## Результат
+## Results
 
-| Leaderboard | Score | Место |
+| Leaderboard | Score | Rank |
 |---|---:|---:|
 | Public | **0.18** | 1824 |
-| Private (финал) | **0.12** | 4825 |
+| Private (final) | **0.12** | 4825 |
 
-Соревнование завершено, всего 14 отправок. По версиям — в [`versions/`](versions/README.md).
+The competition is over; 14 submissions in total. Per-version breakdown: [`versions/`](versions/README.md).
 
-## Как устроен агент
+## How the agent works
 
-Агент описывается декларативно, в YAML, а запускает его harness соревнования
-(в духе Google ADK `LlmAgent`). Кода самого цикла агента в submission нет:
-поведение задают prompt, набор tools, параметры sampling и бюджеты.
+The agent is defined declaratively in YAML and executed by the competition harness
+(an ADK-style `LlmAgent`). There is no custom agent loop in the submission: behaviour is
+controlled by the prompt, the tool set, sampling parameters and execution budgets.
 
 ```
 submission/
-├── agent.yaml              главный агент: модель, LoRA adapter, tools, sub-agent
-├── prompts/system.md       system prompt: workflow «найти → исправить → targeted test → submit»
+├── agent.yaml                     main agent: model, LoRA adapter, tools, sub-agent
+├── prompts/system.md              system prompt: "locate → fix → targeted test → submit"
 ├── prompts/analyzer.md
-├── sub_agents/code_analyzer.yaml   read-only sub-agent для анализа кода по графу символов
-├── configs/sampling.yaml   temperature, top_p, thinking budget
-├── eval_config.yaml        бюджеты: время на команду, tool calls, минуты, turns
-└── adapters/               sample LoRA adapters (main_lora, tool_lora)
+├── sub_agents/code_analyzer.yaml  read-only sub-agent for code-graph analysis
+├── configs/sampling.yaml          temperature, top_p, thinking budget
+├── eval_config.yaml               budgets: per-command timeout, tool calls, minutes, turns
+└── adapters/                      sample LoRA adapters (main_lora, tool_lora)
 ```
 
-- **Модель:** `gemma-4-31b-it-qat-w4a16-ct`, thinking budget 4096.
+- **Model:** `gemma-4-31b-it-qat-w4a16-ct`, thinking budget 4096.
 - **Tools:** `run_command`, `read_file`, `edit_file`, `write_file`, `get_status`, `submit_patch`,
-  графовые `get_code_neighbors` / `search_similar_code` / `get_code_subgraph`.
-- **Sub-agent `code_analyzer`:** только читает код и возвращает отчёт: пути, причину, минимальный фикс, способ проверки.
+  plus graph tools `get_code_neighbors` / `search_similar_code` / `get_code_subgraph`.
+- **`code_analyzer` sub-agent:** read-only; returns a report with paths, root cause, minimal fix and a verification step.
 
-## Что пробовал
+## Experiments
 
-Основные гипотезы (подробнее в отчётах `docs/PHASE_A*.md`):
+Main hypotheses (details in `docs/PHASE_A*.md`):
 
-- **Бюджеты и time checkpoints (v2):** агент чаще проверяет оставшееся время перед дорогими вызовами.
-- **Финализация после `submit_patch` (v3):** запрет повторных submit и лишних файлов.
-- **Thinking budget (v4)** и **отказ от LoRA (v5):** аудит показал, что sample adapters практически не влияют на результат (`docs/ADAPTER_AUDIT.md`).
-- **Минималистичные конфиги без sub-agent (v9–v15):** короткий prompt, только targeted tests,
-  запрет на прогон полного test suite, бюджет 28 tool calls и 8 минут. Лучший public score — 0.18.
+- **Budgets and time checkpoints (v2):** the agent checks remaining time before expensive calls.
+- **Finalization after `submit_patch` (v3):** no repeated submits, no stray files.
+- **Thinking budget (v4)** and **no LoRA (v5):** the audit showed the sample adapters have practically no effect (`docs/ADAPTER_AUDIT.md`).
+- **Minimal configs without a sub-agent (v9–v15):** short prompt, targeted tests only,
+  full test suite runs forbidden, 28 tool calls / 8 minutes budget. Best public score: 0.18.
 
-Главный вывод: на этой задаче сильнее всего влияют дисциплина бюджета и запрет «блуждания»
-по репозиторию, а не сложная архитектура с sub-agent'ами.
+Key takeaway: on this task, strict budget discipline and preventing the agent from wandering
+around the repository matter far more than a complex multi-agent architecture.
 
-## Структура репозитория
+## Repository layout
 
 ```
-├── submission/   актуальная конфигурация агента
-├── versions/     конфиги всех отправленных версий v01–v15 и таблица scores
-├── scripts/      build_submission.py — статическая проверка и воспроизводимая сборка ZIP
-├── docs/         отчёты по фазам A1–A6, ревью трейсов, аудит harness и adapters, журнал отправок
-└── showcase/     офлайн-демо проекта (откройте showcase/index.html)
+├── submission/   current agent configuration
+├── versions/     configs of every submitted version v01–v15 + score table
+├── scripts/      build_submission.py — static validation and reproducible ZIP build
+├── docs/         phase reports A1–A6, trace reviews, harness and adapter audits, submission log (in Russian)
+└── showcase/     offline project demo (open showcase/index.html)
 ```
 
-Данные соревнования (snapshots, графы, embeddings, около 42 ГБ) в репозиторий не входят.
+Competition data (snapshots, code graphs, embeddings, ~42 GB) is not included.
 
-## Сборка submission
+## Building the submission
 
-Нужен [uv](https://docs.astral.sh/uv/) и Python ≥ 3.13.
+Requires [uv](https://docs.astral.sh/uv/) and Python ≥ 3.13.
 
 ```bash
 uv run --group validation python -B scripts/build_submission.py
 ```
 
-Скрипт:
-- проверяет YAML, ссылки `!include` и `config_path` и наличие единственной модели;
-- дважды собирает `dist/submission.zip` с фиксированными timestamps и сравнивает SHA-256 (воспроизводимая сборка);
-- проверяет CRC и побайтовое совпадение с исходниками.
+The script:
+- validates YAML, `!include` / `config_path` references and that a single model is used;
+- builds `dist/submission.zip` twice with fixed timestamps and compares SHA-256 (reproducible build);
+- checks CRC and byte-for-byte equality with the sources.
 
-`agent.yaml` лежит в корне архива. Существующий output не перезаписывается, другое имя задаётся через `--output dist/<name>.zip`.
+`agent.yaml` sits at the archive root. Existing output is never overwritten — use `--output dist/<name>.zip` for a new name.
 
-Это статическая проверка: официальный compiler и runtime harness локально не запускались.
+This is static validation only: the official compiler and runtime harness were not run locally.
 
-## Ветки
+## Branches
 
-`main` — итоговое состояние. Экспериментальные ветки: `a4-v2-budget-tools`, `a6-v3-finalize`,
+`main` is the final state. Experiment branches: `a4-v2-budget-tools`, `a6-v3-finalize`,
 `a6-v4-thinking`, `a6-v5-no-lora`.
