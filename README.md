@@ -1,66 +1,85 @@
-# Gemma Developer Agent
+# Gemma Agent
 
-Проект агента для Kaggle Gemma 4 Developer Agent Competition. Рабочий uv-project находится в этой папке; конфигурация отправляемого агента — в `submission/`.
+Автономный coding-агент на **Gemma 4 31B** для соревнования Kaggle
+[Google — The Gemma 4 Developer Agent Competition](https://www.kaggle.com/competitions/gemma-4-developer-agent).
+Агент получает issue из реального Python-репозитория (FastAPI, Requests, Rich и др.),
+сам находит нужный код, вносит исправление, проверяет его тестом и отправляет patch.
+Оценка — доля задач, на которых проходят скрытые тесты.
 
-## Структура
+## Результат
+
+| Leaderboard | Score | Место |
+|---|---:|---:|
+| Public | **0.18** | 1824 |
+| Private (финал) | **0.12** | 4825 |
+
+Соревнование завершено, всего 14 отправок. По версиям — в [`versions/`](versions/README.md).
+
+## Как устроен агент
+
+Агент описывается декларативно, в YAML, а запускает его harness соревнования
+(в духе Google ADK `LlmAgent`). Кода самого цикла агента в submission нет:
+поведение задают prompt, набор tools, параметры sampling и бюджеты.
 
 ```
-kaggle/
-├── submission/        текущая конфигурация агента (YAML, prompts, sampling, sample LoRA adapters)
-├── versions/          конфиги всех отправленных версий v01–v15 + таблица scores
-├── scripts/           build_submission.py — статическая проверка и воспроизводимая сборка ZIP
-├── docs/              отчёты по фазам A1–A6, ревью B3–B7, аудит адаптеров, журнал отправок, docs/v6/
-├── showcase/          офлайн-демо проекта (index.html + DEMO_GUIDE.md)
-├── pyproject.toml     uv-проект (группа validation: PyYAML)
-└── main.py            заглушка uv
+submission/
+├── agent.yaml              главный агент: модель, LoRA adapter, tools, sub-agent
+├── prompts/system.md       system prompt: workflow «найти → исправить → targeted test → submit»
+├── prompts/analyzer.md
+├── sub_agents/code_analyzer.yaml   read-only sub-agent для анализа кода по графу символов
+├── configs/sampling.yaml   temperature, top_p, thinking budget
+├── eval_config.yaml        бюджеты: время на команду, tool calls, минуты, turns
+└── adapters/               sample LoRA adapters (main_lora, tool_lora)
 ```
 
-Не входят в Git (лежат рядом, в родительской папке):
+- **Модель:** `gemma-4-31b-it-qat-w4a16-ct`, thinking budget 4096.
+- **Tools:** `run_command`, `read_file`, `edit_file`, `write_file`, `get_status`, `submit_patch`,
+  графовые `get_code_neighbors` / `search_similar_code` / `get_code_subgraph`.
+- **Sub-agent `code_analyzer`:** только читает код и возвращает отчёт: пути, причину, минимальный фикс, способ проверки.
 
-- `../data/` — данные соревнования: `gemma4-data/` (snapshots, graphs, embeddings, wheels, tasks.jsonl) и исходный `gemma-4-developer-agent.zip`, ~42 ГБ.
-- `../archive/` — оригинальные `submission.zip` всех версий, evidence-архивы B4–B7, старые копии worktree.
-- `dist/`, `results/`, `runs/` — локальные артефакты сборки и прогонов.
+## Что пробовал
 
-Ветки: `main`, `a4-v2-budget-tools`, `a6-v3-finalize`, `a6-v4-thinking`, `a6-v5-no-lora`.
+Основные гипотезы (подробнее в отчётах `docs/PHASE_A*.md`):
 
-## Статус v1
+- **Бюджеты и time checkpoints (v2):** агент чаще проверяет оставшееся время перед дорогими вызовами.
+- **Финализация после `submit_patch` (v3):** запрет повторных submit и лишних файлов.
+- **Thinking budget (v4)** и **отказ от LoRA (v5):** аудит показал, что sample adapters практически не влияют на результат (`docs/ADAPTER_AUDIT.md`).
+- **Минималистичные конфиги без sub-agent (v9–v15):** короткий prompt, только targeted tests,
+  запрет на прогон полного test suite, бюджет 28 tool calls и 8 минут. Лучший public score — 0.18.
 
-Используется `gemma-4-31b-it-qat-w4a16-ct`. Оба sample adapters сохранены без изменений.
-Analyzer работает read-only; его instruction и sampling размещены inline, parent traversal в includes устранён.
-Evaluation budgets: 120 секунд на команду, 50 tool calls, 4 минуты, 80 turns.
+Главный вывод: на этой задаче сильнее всего влияют дисциплина бюджета и запрет «блуждания»
+по репозиторию, а не сложная архитектура с sub-agent'ами.
 
-Проверены YAML syntax, references, единственная модель и SHA-256 неизменённых файлов.
-**Official compiler и runtime evaluation не запускались**: harness отсутствует в проверенных environments. Совместимость adapters при загрузке модели и качество решения задач не подтверждены.
-В A3 выполнены статическая проверка и воспроизводимая сборка локального ZIP. По сообщению пользователя, первая отправка v1 на Kaggle выполнена 30.10.2026 около 18:02 по Астане; последний сообщённый статус — Notebook Running, score пока нет. Подробности: [журнал отправок](docs/SUBMISSIONS.md).
+## Структура репозитория
 
-Не коммитьте `.env`, credentials, токены, приватные ключи и локальные данные.
+```
+├── submission/   актуальная конфигурация агента
+├── versions/     конфиги всех отправленных версий v01–v15 и таблица scores
+├── scripts/      build_submission.py — статическая проверка и воспроизводимая сборка ZIP
+├── docs/         отчёты по фазам A1–A6, ревью трейсов, аудит harness и adapters, журнал отправок
+└── showcase/     офлайн-демо проекта (откройте showcase/index.html)
+```
 
-## Статическая проверка и сборка ZIP
+Данные соревнования (snapshots, графы, embeddings, около 42 ГБ) в репозиторий не входят.
 
-Зависимость проверки объявлена в `pyproject.toml`: группа `validation`, `PyYAML==6.0.3`.
-Команда из корня проекта для environment с этой группой (uv может синхронизировать dependency environment):
+## Сборка submission
 
-```powershell
+Нужен [uv](https://docs.astral.sh/uv/) и Python ≥ 3.13.
+
+```bash
 uv run --group validation python -B scripts/build_submission.py
 ```
 
-В A3 фактически выполнено с уже установленным PyYAML 6.0.3 и системным Python 3.14.0:
+Скрипт:
+- проверяет YAML, ссылки `!include` и `config_path` и наличие единственной модели;
+- дважды собирает `dist/submission.zip` с фиксированными timestamps и сравнивает SHA-256 (воспроизводимая сборка);
+- проверяет CRC и побайтовое совпадение с исходниками.
 
-```powershell
-python -B -X utf8 scripts/build_submission.py
-```
+`agent.yaml` лежит в корне архива. Существующий output не перезаписывается, другое имя задаётся через `--output dist/<name>.zip`.
 
-Скрипт проверяет submission, дважды строит ZIP с фиксированными timestamps и сортировкой entries,
-сравнивает SHA-256, проверяет CRC через `testzip()` и побайтовое равенство исходникам.
-Результат: `dist/submission.zip`; `agent.yaml` расположен в корне архива.
-В ZIP входят только файлы `submission/`; используется `ZIP_STORED` без сжатия.
+Это статическая проверка: официальный compiler и runtime harness локально не запускались.
 
-Существующий output не перезаписывается. Для повторного запуска выберите новое имя:
+## Ветки
 
-```powershell
-python -B -X utf8 scripts/build_submission.py --output dist/submission-recheck.zip
-```
-
-Это **статическая проверка v1**, не official compilation и не runtime validation.
-Проверяются LlmAgent и ссылки config_path; YAML aliases/merge keys, skills и другие agent classes
-консервативно отклоняются. Подробнее: `docs/PHASE_A3_REPORT.md`.
+`main` — итоговое состояние. Экспериментальные ветки: `a4-v2-budget-tools`, `a6-v3-finalize`,
+`a6-v4-thinking`, `a6-v5-no-lora`.

@@ -1,7 +1,7 @@
 [project]
-name = "kaggle"
+name = "gemma-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "Declarative coding agent on Gemma 4 31B for the Kaggle Gemma 4 Developer Agent competition"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = []
