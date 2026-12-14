@@ -1,0 +1,68 @@
+CPU_CONTROLS_REPORT — B7 — 2026-11-06
+Статус: CPU_CONTROLS_READY: PASS.
+Итог: 24 controls; пригодны 12/12 задач. GPU и агентных inference-прогонов: 0.
+Выключение Kaggle GPU-сессии подтверждено пользователем в чате.
+
+Результаты окончательного прохода cpu03 (baseline / reference):
+rich_3064: 1 failed, 3 passed / 4 passed; READY
+fastapi_14356: 8 failed, 33 passed, 6 errors / 41 passed; READY
+requests_7502: 1 failed, 337 passed, 1 skipped, 1 xfailed / 338 passed, 1 skipped, 1 xfailed; READY
+rich_3535: 1 failed, 7 passed / 8 passed; READY
+fastapi_14301: 2 failed, 9 passed / 11 passed; READY
+requests_6592: 1 failed, 319 passed, 1 skipped, 1 xfailed / 320 passed, 1 skipped, 1 xfailed; READY
+rich_3105: 3 failed, 93 passed / 96 passed; READY
+fastapi_15588: 6 failed, 18 passed / 24 passed; READY
+requests_7433: 1 failed, 336 passed, 1 skipped, 1 xfailed / 337 passed, 1 skipped, 1 xfailed; READY
+rich_3067: 1 failed, 81 passed / 82 passed; READY
+fastapi_14791: 36 failed, 129 passed, 6 errors / 165 passed; READY
+requests_6589: 1 failed, 321 passed, 1 skipped, 1 xfailed / 322 passed, 1 skipped, 1 xfailed; READY
+
+Ошибки учитываются отдельно:
+В baseline fastapi_14356 и fastapi_14791 по 6 teardown errors от inline-snapshot: «some snapshots in this test have incorrect values».
+Это сопровождающие целевые assertion failures; reference устраняет и failures, и teardown errors. Они сохранены в JUnit и JSON, не подавлены.
+В итоговом проходе collection/dependency errors отсутствуют; все 12 references PASS. Встроенные skip/xfail Requests сохранены без изменений.
+
+Подтверждённые изменения среды:
+1. dirty-equals==0.9.0: официальный PyPI wheel, сохранены URL, метаданные и SHA-256; установлен только в venv задач FastAPI.
+2. rich_3064/rich_3067: Pygments==2.15.1 из snapshot poetry.lock. rich_3105: 2.16.1; rich_3535: 2.18.0 по их locks.
+   Контролируемая проверка rich_3064: при единственной замене 2.15.1 на 2.20.0 baseline меняется с 1F/3P на 3F/1P, reference с 4P на 2F/2P.
+   markdown-it-py оставлен 4.0.0, как в исходной Kaggle-среде: для устранения этих двух падений менять его не потребовалось.
+3. FastAPI: pydantic 2.12.3; starlette 0.50.0 удовлетворяет ограничениям старых snapshots; остальные зависимости закреплены в profiles/fastapi.
+4. requests_6592/6589: httpbin 0.10.0 из snapshot requirements, Flask 2.2.5, Werkzeug 2.2.3, chardet 5.2.0.
+   Новый Werkzeug отвергал redirect Location http://localhost:-1 на стороне тестового сервера; старый совместимый профиль сохраняет заголовок для проверки Requests.
+5. Docker bridge вместо отсутствующей сети. Без IP-маршрута четыре tests/test_requests.py timeout-проверки получали Network is unreachable.
+   С bridge они проходят. Endpoints, сокеты и тестовые утверждения не подменялись; порты контейнера наружу не публиковались.
+
+Изоляция и равенство agent/verifier:
+SubprocessManager с system_site_packages=False; полная установка фиксированных wheels в отдельный venv каждой задачи, offline --no-index --no-deps.
+Один attach_import_guard используется для agent и verifier. Для всех 12 задач CPU agent-side setup/import probes совпали с baseline/reference по версиям и fingerprint wheels.
+Фактические пути: код проекта внутри snapshot/workspace, зависимости внутри sandbox/venv; полный набор путей — import_probes.json.
+Проверки agent-side не запускали модель/агента и не передавали reference patch или test_patch.
+Общее окружение CPU runner сохранило Pygments 2.20.0, pydantic 2.14.3, starlette 0.52.1. Глобальная serving-среда Kaggle не менялась.
+
+Воспроизводимость и границы:
+Python 3.12.12, Linux Docker, CPU-only, 4 CPU/8 GB limit. Исходный Kaggle использовал Python 3.12.13.
+Реальный swegemma 0.2.11, adk-submission 0.2.13, adk-eval-core 0.1.0, google-adk 1.36.1; код установленного harness сохранён.
+ML/serving extras (torch, torchvision, transformers, accelerate) в CPU-среде не устанавливались; verifier и существующий runner импортированы и исполнены без заглушек.
+Это scoped test-runtime profiles, а не полный набор development tools snapshots; pytest 8.4.2 сохранён как в записанном harness.
+v1 36558c6e2433ac8f2495688abcf8ddf7f2b508ac; v2 e3951ba9542424fe5aa439f744a23e704283db6e. Состав кандидатов, 12 задач, snapshots и tasks.jsonl сверены по SHA-256.
+Тесты и reference patches вручную не редактировались. Использован неизменённый официальный verify_task, включая его стандартную подготовку pytest workspace.
+cpu01: ошибка сериализации Task до запуска controls. cpu02: полный предварительный проход 24 controls, 8/12 пригодны; сохранён целиком. cpu03: итоговый полный проход 24 controls.
+Предыдущий B7 evidence не изменён: SHA-256 14993db3fa6ff0f14b4adf73e143ca180540a44cea2ccf49bcb700d5f633fae1.
+
+Исправление runner:
+b7_support сохраняет eligibility уже проверенных задач и текущего блокера при collection error, import failure и exception. Три регрессионные проверки PASS.
+Проверка хешей wheels, равенства зависимостей обеих фаз, JUnit и результатов находится в CPU_AUDIT.json.
+
+Оставшиеся блокеры / следующий шаг:
+Блокеров CPU-controls не осталось. Готово для возобновления B7 с приложенным runtime и теми же закреплёнными candidates.
+Применение нового runtime в свежей Kaggle-сессии ещё не выполнено. Для переноса нужны приложенные offline profiles/wheels; старый notebook без подключения runtime содержит прежний блокер.
+GPU и новые agent runs не запускать до следующего указания. CPU PASS не является оценкой агента или официальным score.
+
+Основные wheels:
+dirty-equals==0.9.0
+https://files.pythonhosted.org/packages/77/0c/03cc99bf3b6328604b10829de3460f2b2ad3373200c45665c38508e550c6/dirty_equals-0.9.0-py3-none-any.whl
+SHA-256 ff4d027f5cfa1b69573af00f7ba9043ea652dbdce3fe5cbe828e478c7346db9c
+Pygments==2.15.1
+https://files.pythonhosted.org/packages/34/a7/37c8d68532ba71549db4212cb036dbd6161b40e463aba336770e80c72f84/Pygments-2.15.1-py3-none-any.whl
+SHA-256 db2db3deb4b4179f399a09054b023b6a586b76499d36965813c71aa8ed7b5fd1

@@ -59,3 +59,11 @@ id_ed25519*
 *.tgz
 *.tar
 *.tar.gz
+
+# Local tool configs and OS junk
+.codex/
+desktop.ini
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/

@@ -4,14 +4,24 @@
 
 ## Структура
 
-- `submission/` — declarative YAML, prompts, sampling и два sample LoRA adapters.
-- `docs/PHASE_A1_REPORT.md` — исходная структура и проверки sample.
-- `docs/PHASE_A2_REPORT.md` — изменения v1, проверки и ограничения.
-- `pyproject.toml`, `.python-version`, `main.py` — стартовые uv-файлы; `main.py` пока содержит только стартовый пример.
-- `scripts/build_submission.py` — статическая проверка v1 и воспроизводимая сборка ZIP.
-- `dist/`, `results/`, `runs/` — локальные артефакты и результаты, исключены из Git.
+```
+kaggle/
+├── submission/        текущая конфигурация агента (YAML, prompts, sampling, sample LoRA adapters)
+├── versions/          конфиги всех отправленных версий v01–v15 + таблица scores
+├── scripts/           build_submission.py — статическая проверка и воспроизводимая сборка ZIP
+├── docs/              отчёты по фазам A1–A6, ревью B3–B7, аудит адаптеров, журнал отправок, docs/v6/
+├── showcase/          офлайн-демо проекта (index.html + DEMO_GUIDE.md)
+├── pyproject.toml     uv-проект (группа validation: PyYAML)
+└── main.py            заглушка uv
+```
 
-Данные соревнования хранятся отдельно в **`../gemma4-data/`**. Snapshots, graphs, embeddings, wheels и исходные архивы не включаются в этот репозиторий.
+Не входят в Git (лежат рядом, в родительской папке):
+
+- `../data/` — данные соревнования: `gemma4-data/` (snapshots, graphs, embeddings, wheels, tasks.jsonl) и исходный `gemma-4-developer-agent.zip`, ~42 ГБ.
+- `../archive/` — оригинальные `submission.zip` всех версий, evidence-архивы B4–B7, старые копии worktree.
+- `dist/`, `results/`, `runs/` — локальные артефакты сборки и прогонов.
+
+Ветки: `main`, `a4-v2-budget-tools`, `a6-v3-finalize`, `a6-v4-thinking`, `a6-v5-no-lora`.
 
 ## Статус v1
 
